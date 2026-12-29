@@ -291,7 +291,7 @@ export class MediaPickerProvider implements SignalProvider, PickerSignalProvider
     const sizes: SignalEntry[] = [];
     let totalBytes: number = 0;
     for (const uri of uris) {
-      const size: number = MediaPickerProvider.sizeOf(uri);
+      const size: number = await MediaPickerProvider.sizeOf(uri);
       if (size > 0) {
         totalBytes += size;
         sizes.push(new SignalEntry(MediaPickerProvider.baseName(uri), formatBytes(size)));
@@ -329,12 +329,15 @@ export class MediaPickerProvider implements SignalProvider, PickerSignalProvider
    * 读选中文件的真实字节数。
    * Picker 授予临时读权限，因此可以直接 open + stat；失败返回 -1。
    */
-  private static sizeOf(uri: string): number {
+  private static async sizeOf(uri: string): Promise<number> {
     try {
-      const file: fs.File = fs.openSync(uri, fs.OpenMode.READ_ONLY);
-      const stat: fs.Stat = fs.statSync(file.fd);
-      fs.closeSync(file);
-      return stat.size;
+      const file: fs.File = await fs.open(uri, fs.OpenMode.READ_ONLY);
+      try {
+        const stat: fs.Stat = await fs.stat(file.fd);
+        return stat.size;
+      } finally {
+        await fs.close(file);
+      }
     } catch (e) {
       return -1;
     }

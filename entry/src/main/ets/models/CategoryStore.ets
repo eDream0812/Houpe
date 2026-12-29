@@ -43,6 +43,8 @@ export class CategoryStore {
   private providers: Map<SignalCategory, SignalProvider> = new Map();
   /** 正在运行的实时重采样定时器 */
   private timers: Map<SignalCategory, number> = new Map();
+  /** 媒体文件大小异步读取期间可能重新选择，只提交最近一次刷新。 */
+  private mediaRefreshId: number = 0;
 
   constructor() {
     this.register(new DeviceIdentityProvider());
@@ -152,14 +154,24 @@ export class CategoryStore {
     if (provider === undefined) {
       return;
     }
+    if (id === SignalCategory.MEDIA) {
+      this.mediaRefreshId++;
+    }
+    const mediaRefreshId: number = this.mediaRefreshId;
     this.loadStates.set(id, LoadState.LOADING);
     this.revision++;
     try {
       const result: FingerprintSignal[] = await provider.collect();
+      if (id === SignalCategory.MEDIA && mediaRefreshId !== this.mediaRefreshId) {
+        return;
+      }
       this.signals.set(id, result);
       this.loadStates.set(id, LoadState.LOADED);
       this.revision++;
     } catch (e) {
+      if (id === SignalCategory.MEDIA && mediaRefreshId !== this.mediaRefreshId) {
+        return;
+      }
       this.signals.set(id, []);
       this.loadStates.set(id, LoadState.FAILED);
       this.revision++;
